@@ -16,10 +16,10 @@ const MODEL = 'claude-opus-5-5'
 const SLOW = { timeoutMs: 30_000 }
 
 /** Stubs the model beneath the mod: each step answers with the next usage in `queue`. */
-function engine(on: On, queue: Partial<TurnUsage>[]) {
+function engine(on: On, queue: Partial<TurnUsage>[], agents: { id: string; type: string }[] = []) {
   on('session.start', () => ({ cwd: '/proj' }))
-  on('classic.SessionStart', () => ({}))
-  on('classic.SubagentStart', () => ({}))
+  on('session.end', ($, e) => ({ sessionId: e.sessionId }))
+  on('agent.list', () => ({ value: agents }) as never)
   on('ui.render', ($, e) => $.ui.resolve(e).Box({}))
   on('turn.step', async function* ($, e) {
     const usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, model: MODEL, ...queue.shift() }
@@ -145,9 +145,8 @@ test('keep warm set to off forks nothing', SLOW, async ($, on) => {
 
 test('a subagent gets its own row, gone once cold; /clear forgets the main one', async ($, on) => {
   const clock = mock.clock(on)
-  engine(on, [{ cache_creation_input_tokens: 5000 }, { cache_creation_input_tokens: 3000 }])
+  engine(on, [{ cache_creation_input_tokens: 5000 }, { cache_creation_input_tokens: 3000 }], [{ id: 'a1', type: 'Explore' }])
   await $.session.start({ cwd: '/proj', surface: null, isInteractive: true })
-  await $.classic.SubagentStart({ agent_id: 'a1', agent_type: 'Explore' } as never)
   await step($)
   await step($, 'a1')
   expect(await lines($, 'desktop')).toEqual([
@@ -158,6 +157,6 @@ test('a subagent gets its own row, gone once cold; /clear forgets the main one',
   await clock.advance(6 * 60 * 1000)
   expect(await lines($, 'desktop')).toHaveLength(1)
 
-  await $.classic.SessionStart({ source: 'clear' } as never)
+  await $.session.end({ reason: 'clear', sessionId: 's1', resume: {} } as never)
   expect(await lines($, 'desktop')).toEqual([])
 })

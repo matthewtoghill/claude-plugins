@@ -23,7 +23,7 @@ declare module 'claude-code' {
     'cache-clock': {
       /** By `<agentId or main>:<model>`. */
       caches: Record<string, Cache>
-      /** Subagent types by agent id, from SubagentStart. */
+      /** Subagent types by agent id, from the agent list. */
       labels: Record<string, string>
       /** The TTL a model switch reported; null until one does. */
       ttlMs: number | null

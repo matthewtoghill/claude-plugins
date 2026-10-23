@@ -37,9 +37,20 @@ function use(prev: Cache | undefined, u: TurnUsage, at: number, ttlMs: number): 
   }
 }
 
+/** A subagent's type, looked up once while it runs and kept, as the agent list drops it soon after it ends. */
+async function agentLabel($: EngineInterface, agentId: string) {
+  const known = (await read($, labels))[agentId]
+  if (known) return known
+  // A failed lookup must not cost the step's usage, so it falls back to the plain label.
+  const type = (await $.agent.list().catch(() => [])).find(a => a.id === agentId)?.type
+  if (!type) return 'Subagent'
+  await update($, labels, all => ({ ...all, [agentId]: type }))
+  return type
+}
+
 async function track($: EngineInterface, agentId: string | undefined, u: TurnUsage, at: number) {
   const key = `${agentId ?? 'main'}:${u.model}`
-  const label = agentId ? ((await read($, labels))[agentId] ?? 'Subagent') : 'Main'
+  const label = agentId ? await agentLabel($, agentId) : 'Main'
   // The main thread's cache lives for 1h; the ttl option is for subagents'.
   const ttlMs = agentId ? optionTtl : ((await read($, reportedTtl)) ?? TTL_MS['1h'])
   await update($, caches, all => ({
@@ -118,16 +129,13 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  on('classic.SessionStart', async ($, e, next) => {
-    if (e.source === 'clear') await update($, caches, () => ({}))
+  // /clear ends the session with no session.start after it.
+  on('session.end', async ($, e, next) => {
+    if (e.reason === 'clear') await update($, caches, () => ({}))
     return next(e)
-  }).catch(() => undefined)
+  })
 
-  on('classic.SubagentStart', async ($, e, next) => {
-    await update($, labels, all => ({ ...all, [e.agent_id]: e.agent_type }))
-    return next(e)
-  }).catch(() => undefined)
-
+  // Only the classic event carries a model switch's TTL; skipped where a plugin above sends it on past this one.
   on('classic.PostModelSwitch', async ($, e, next) => {
     await update($, reportedTtl, () => TTL_MS[e.cache_ttl])
     return next(e)

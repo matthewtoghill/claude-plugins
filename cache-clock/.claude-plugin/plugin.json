@@ -1,6 +1,6 @@
 {
   "name": "cache-clock",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A band above the prompt counts down each prompt cache's TTL, with its hit rate and misses, says what the next message re-caches once one goes cold, and can keep the main cache warm for up to 6 hours",
   "author": { "name": "Matthew Toghill" },
   "homepage": "https://github.com/matthewtoghill/claude-plugins/tree/main/cache-clock",
