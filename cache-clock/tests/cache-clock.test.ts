@@ -4,6 +4,7 @@ import type { On, TurnUsage } from 'claude-code'
 
 const BAND = {
   hasSurvey: false,
+  isCollapsed: false,
   isWorking: false,
   maxRows: 10,
   bodyColumns: 100,
@@ -13,12 +14,13 @@ const BAND = {
 
 const MODEL = 'claude-opus-5-5'
 // The band redraws every second, so advancing the mock clock by hours takes a while.
-const SLOW = { timeoutMs: 30_000 }
+const SLOW = { timeoutMs: 120_000 }
 
 /** Stubs the model beneath the mod: each step answers with the next usage in `queue`. */
 function engine(on: On, queue: Partial<TurnUsage>[], agents: { id: string; type: string }[] = []) {
   on('session.start', () => ({ cwd: '/proj' }))
   on('session.end', ($, e) => ({ sessionId: e.sessionId }))
+  on('session.measure', ($, e) => ({ changed: e.changed }))
   on('agent.list', () => ({ value: agents }) as never)
   on('ui.render', ($, e) => $.ui.resolve(e).Box({}))
   on('turn.step', async function* ($, e) {
@@ -97,6 +99,24 @@ test("the ttl option sets a subagent's assumed TTL", { options: { ttl: '1h' } },
   await $.session.start({ cwd: '/proj', surface: null, isInteractive: true })
   await step($, 'a1')
   expect((await lines($, 'desktop'))[0]).toContain('60:00 left of 1h')
+})
+
+test("the engine's reported cache replaces the main row's guesses", async ($, on) => {
+  const clock = mock.clock(on)
+  engine(on, [{ cache_creation_input_tokens: 5000 }, { cache_creation_input_tokens: 6000 }])
+  await $.session.start({ cwd: '/proj', surface: null, isInteractive: true })
+  await step($)
+  await step($)
+  await $.session.measure({
+    context: {},
+    rateLimits: [],
+    promptCache: { isWarm: true, ttl: '5m', expiresAt: 5 * 60 * 1000, recacheTokens: 7000, lastMissCauses: ['model_changed'] },
+    changed: ['promptCache'],
+  } as never)
+  expect(await lines($, 'desktop')).toEqual(['🟢 Main (opus-5-5) 5:00 left of 5m · 0% hit · 1 miss (last: model changed)'])
+
+  await clock.advance(6 * 60 * 1000)
+  expect((await lines($, 'desktop'))[0]).toContain('cold for 1m · next message re-caches 7.0k tokens · TTL 5m')
 })
 
 test('keep warm forks the main cache just before it expires, until the picked time', SLOW, async ($, on) => {

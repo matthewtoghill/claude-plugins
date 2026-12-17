@@ -3,6 +3,7 @@ import type { On } from 'claude-code'
 
 const BAND = {
   hasSurvey: false,
+  isCollapsed: false,
   isWorking: false,
   maxRows: 10,
   bodyColumns: 100,

@@ -1,6 +1,6 @@
 {
   "name": "cache-clock",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "A band above the prompt counts down each prompt cache's TTL, with its hit rate and misses, says what the next message re-caches once one goes cold, and can keep the main cache warm for up to 6 hours",
   "author": { "name": "Matthew Toghill" },
   "homepage": "https://github.com/matthewtoghill/claude-plugins/tree/main/cache-clock",
@@ -10,7 +10,7 @@
     "ttl": {
       "type": "string",
       "title": "Subagent cache TTL",
-      "description": "The prompt cache TTL to assume for subagents until one is seen; the main thread's is assumed 1h. A cache that serves a hit more than 5 minutes after its last request is switched to 1h on its own.",
+      "description": "The prompt cache TTL to assume for subagents until one is seen; the main thread's is read from the engine. A cache that serves a hit more than 5 minutes after its last request is switched to 1h on its own.",
       "options": ["5m", "1h"],
       "default": "5m"
     }

@@ -30,16 +30,16 @@ export function ops(a: string[], b: string[]): Op[] {
     const L = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1))
     for (let i = n - 1; i >= 0; i--)
       for (let j = m - 1; j >= 0; j--)
-        L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1])
+        L[i]![j] = A[i] === B[j] ? L[i + 1]![j + 1]! + 1 : Math.max(L[i + 1]![j]!, L[i]![j + 1]!)
     let i = 0
     let j = 0
     while (i < n && j < m) {
-      if (A[i] === B[j]) { mid.push([' ', A[i]]); i++; j++ }
-      else if (L[i + 1][j] >= L[i][j + 1]) mid.push(['-', A[i++]])
-      else mid.push(['+', B[j++]])
+      if (A[i] === B[j]) { mid.push([' ', A[i]!]); i++; j++ }
+      else if (L[i + 1]![j]! >= L[i]![j + 1]!) mid.push(['-', A[i++]!])
+      else mid.push(['+', B[j++]!])
     }
-    while (i < n) mid.push(['-', A[i++]])
-    while (j < m) mid.push(['+', B[j++]])
+    while (i < n) mid.push(['-', A[i++]!])
+    while (j < m) mid.push(['+', B[j++]!])
   }
   const eq = (x: string): Op => [' ', x]
   return [...a.slice(0, p).map(eq), ...mid, ...a.slice(a.length - s).map(eq)]
@@ -59,10 +59,10 @@ export function hunks(o: Op[], ctx = 3): Hunk[] {
   const out: Hunk[] = []
   for (let i = 0; i < ch.length; ) {
     let j = i
-    while (j + 1 < ch.length && ch[j + 1] - ch[j] - 1 <= 2 * ctx) j++
-    const s = Math.max(0, ch[i] - ctx)
-    const e = Math.min(o.length, ch[j] + ctx + 1)
-    out.push({ a: oi[s], b: ni[s], lines: o.slice(s, e).map(([t, v]) => t + v) })
+    while (j + 1 < ch.length && ch[j + 1]! - ch[j]! - 1 <= 2 * ctx) j++
+    const s = Math.max(0, ch[i]! - ctx)
+    const e = Math.min(o.length, ch[j]! + ctx + 1)
+    out.push({ a: oi[s]!, b: ni[s]!, lines: o.slice(s, e).map(([t, v]) => t + v) })
     i = j + 1
   }
   return out
@@ -114,7 +114,7 @@ export function side(d: FileDiff, which: 'old' | 'new'): string {
 
 /** `side` for every file; with more than one, each gets a `// path` header. */
 export function sides(diffs: FileDiff[], which: 'old' | 'new'): string {
-  if (diffs.length === 1) return side(diffs[0], which)
+  if (diffs.length === 1) return side(diffs[0]!, which)
   return diffs.map(d => `// ${d.file}\n${side(d, which)}`).join('\n')
 }
 
@@ -125,13 +125,13 @@ export function unapply(after: string, hs: { newStart: number; newLines: number;
   let at = 0
   for (const h of hs) {
     const start = h.newLines === 0 ? h.newStart : h.newStart - 1
-    while (at < start) old.push(now[at++])
+    while (at < start) old.push(now[at++]!)
     for (const l of h.lines) {
-      if (l[0] === ' ') { old.push(now[at++]) }
+      if (l[0] === ' ') { old.push(now[at++]!) }
       else if (l[0] === '-') old.push(l.slice(1))
       else if (l[0] === '+') at++
     }
   }
-  while (at < now.length) old.push(now[at++])
+  while (at < now.length) old.push(now[at++]!)
   return old.join('\n')
 }

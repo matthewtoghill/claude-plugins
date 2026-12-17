@@ -1,14 +1,14 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, TurnUsage } from 'claude-code'
 
-import type { Cache } from '../types'
+import type { Cache, ReportedCache } from '../types'
 
 const MINUTE = 60 * 1000
 const TTL_MS = { '5m': 5 * MINUTE, '1h': 60 * MINUTE } as const
 
 const caches = atom({ plugin: 'cache-clock', key: 'caches' } as const, {})
 const labels = atom({ plugin: 'cache-clock', key: 'labels' } as const, {})
-const reportedTtl = atom({ plugin: 'cache-clock', key: 'ttlMs' } as const, null)
+const promptCache = atom({ plugin: 'cache-clock', key: 'promptCache' } as const, null)
 const isHidden = atom({ plugin: 'cache-clock', key: 'isHidden' } as const, false)
 const keepWarm = atom({ plugin: 'cache-clock', key: 'keepWarm' } as const, null)
 
@@ -52,7 +52,8 @@ async function track($: EngineInterface, agentId: string | undefined, u: TurnUsa
   const key = `${agentId ?? 'main'}:${u.model}`
   const label = agentId ? await agentLabel($, agentId) : 'Main'
   // The main thread's cache lives for 1h; the ttl option is for subagents'.
-  const ttlMs = agentId ? optionTtl : ((await read($, reportedTtl)) ?? TTL_MS['1h'])
+  const pc = agentId ? null : await read($, promptCache)
+  const ttlMs = agentId ? optionTtl : pc ? TTL_MS[pc.ttl] : TTL_MS['1h']
   await update($, caches, all => ({
     ...all,
     [key]: { label, model: u.model, isSubagent: !!agentId, ...use(all[key], u, at, ttlMs) },
@@ -80,6 +81,16 @@ function latestMain(all: Record<string, Cache>) {
     .sort(([, a], [, b]) => b.usedAt - a.usedAt)[0]
 }
 
+/**
+ * The main row with what the engine reports where it does. The expiry is the later of the two,
+ * so a keep-warm fork still counts if the engine's figure does not move for it.
+ */
+function reported(c: Cache, pc: ReportedCache | null): Cache & { missCause?: string } {
+  if (!pc || pc.expiresAt === undefined) return c
+  const ttlMs = TTL_MS[pc.ttl]
+  return { ...c, ttlMs, usedAt: Math.max(c.usedAt, pc.expiresAt - ttlMs), context: pc.recacheTokens ?? c.context, missCause: pc.lastMissCauses?.[0] }
+}
+
 /** Re-reads the main thread's cache through a fork when it is about to expire and should stay warm. */
 async function warm($: EngineInterface) {
   const w = await read($, keepWarm)
@@ -87,7 +98,8 @@ async function warm($: EngineInterface) {
   const now = await $.clock.now()
   const main = latestMain(await read($, caches))
   if (!main) return
-  const [key, c] = main
+  const key = main[0]
+  const c = reported(main[1], await read($, promptCache))
   const expiresAt = c.usedAt + c.ttlMs
   if (now >= w.until || expiresAt <= now || expiresAt - now > WARM_MARGIN || expiresAt >= w.until) return
   isWarming = true
@@ -105,11 +117,11 @@ async function warm($: EngineInterface) {
 const ICONS = { green: '🟢', yellow: '🟡', red: '🔴' } as const
 
 /** One band line for a cache at `now`, and its colour. */
-function describe(c: Cache, now: number): { text: string; color: keyof typeof ICONS } {
+function describe(c: Cache & { missCause?: string }, now: number): { text: string; color: keyof typeof ICONS } {
   const left = c.usedAt + c.ttlMs - now
   const ttl = c.ttlMs >= TTL_MS['1h'] ? '1h' : `${Math.round(c.ttlMs / MINUTE)}m`
   const name = `${c.label} (${c.model.replace(/^claude-/, '')})`
-  const stats = `${c.input ? Math.round((c.read / c.input) * 100) : 0}% hit · ${c.misses} ${c.misses === 1 ? 'miss' : 'misses'}`
+  const stats = `${c.input ? Math.round((c.read / c.input) * 100) : 0}% hit · ${c.misses} ${c.misses === 1 ? 'miss' : 'misses'}${c.misses && c.missCause ? ` (last: ${c.missCause.replace(/_/g, ' ')})` : ''}`
   if (left <= 0) {
     return {
       text: `${name} cold for ${ago(-left)} · next message re-caches ${tokens(c.context)} tokens · TTL ${ttl} · ${stats}`,
@@ -131,15 +143,17 @@ export const register: Register = (on, options) => {
 
   // /clear ends the session with no session.start after it.
   on('session.end', async ($, e, next) => {
-    if (e.reason === 'clear') await update($, caches, () => ({}))
+    if (e.reason === 'clear') {
+      await update($, caches, () => ({}))
+      await update($, promptCache, () => null)
+    }
     return next(e)
   })
 
-  // Only the classic event carries a model switch's TTL; skipped where a plugin above sends it on past this one.
-  on('classic.PostModelSwitch', async ($, e, next) => {
-    await update($, reportedTtl, () => TTL_MS[e.cache_ttl])
+  on('session.measure', { changed: 'promptCache' }, async ($, e, next) => {
+    await update($, promptCache, () => e.promptCache ?? null)
     return next(e)
-  }).catch(() => undefined)
+  })
 
   on('turn.step', async function* ($, e, next) {
     // The TTL is refreshed when the request reads the cache, not when the response ends.
@@ -165,13 +179,15 @@ export const register: Register = (on, options) => {
     const plain = e.surface === 'terminal' || undefined
     const warmKey = latestMain(Object.fromEntries(shown))?.[0]
     const w = await read($, keepWarm)
+    const pc = await read($, promptCache)
     const warmLeft = w ? w.until - now : 0
     const below = await next(e)
     return (
       <Box flexDirection="column">
         <Box flexDirection="row" justifyContent="space-between" columnGap={1}>
           <Box flexDirection="column">
-            {shown.map(([key, c]) => {
+            {shown.map(([key, cache]) => {
+              const c = key === warmKey ? reported(cache, pc) : cache
               const { text, color } = describe(c, now)
               // Terminals disagree on these emoji's width (Unicode 12), which shifts the line's repaints; a dot is one cell everywhere.
               const line = <Text key={`cache-${key}`} color={color}>{plain ? '●' : ICONS[color]} {text}{key === warmKey && warmLeft > 0 ? ` · kept warm ${ago(warmLeft)} more` : ''}</Text>

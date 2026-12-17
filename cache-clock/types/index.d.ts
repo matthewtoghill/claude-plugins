@@ -18,6 +18,16 @@ export type Cache = {
   misses: number
 }
 
+/** The engine's figures for the main conversation's cache (`$.session.usage().promptCache`). */
+export type ReportedCache = {
+  ttl: '5m' | '1h'
+  /** In `$.clock.now()` ms; absent when nothing is cached. */
+  expiresAt?: number
+  /** Absent right after the conversation is rewritten. */
+  recacheTokens?: number
+  lastMissCauses?: readonly string[]
+}
+
 declare module 'claude-code' {
   interface PluginState {
     'cache-clock': {
@@ -25,8 +35,8 @@ declare module 'claude-code' {
       caches: Record<string, Cache>
       /** Subagent types by agent id, from the agent list. */
       labels: Record<string, string>
-      /** The TTL a model switch reported; null until one does. */
-      ttlMs: number | null
+      /** The main conversation's prompt cache as the engine last measured it; null until it does. */
+      promptCache: ReportedCache | null
       /** Closed with the band's x; the next response shows it again. */
       isHidden: boolean
       /** The main cache is re-read before it expires until `until` (`$.clock.now()` ms); `option` is the dropdown's pick. */

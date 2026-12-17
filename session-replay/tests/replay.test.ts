@@ -79,13 +79,13 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect((await ui.find({ key: 'edit-2' }))?.text).toContain('#2.1 Edit a.ts')
     let code = await ui.findAll({ type: 'Code' })
     expect(code.length).toBe(1)
-    expect(String(code[0].props.source)).toContain('+three')
-    expect(String(code[0].props.source)).not.toContain('+one')
+    expect(String(code[0]!.props.source)).toContain('+three')
+    expect(String(code[0]!.props.source)).not.toContain('+one')
 
     await ui.press({ key: 'cumulative' })
     code = await ui.findAll({ type: 'Code' })
-    expect(String(code[0].props.source)).toContain('+one')
-    expect(String(code[0].props.source)).toContain('+three')
+    expect(String(code[0]!.props.source)).toContain('+one')
+    expect(String(code[0]!.props.source)).toContain('+three')
 
     // Back to prompt 1's first edit (the Write), restore there.
     await ui.press({ key: 'prompt-0' })
@@ -140,7 +140,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
 
     const band = await $.ui.mount({
       plugin: 'session-replay', surface, component: 'AbovePrompt',
-      props: { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 10 }, view: {} },
+      props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 10 }, view: {} },
     })
     expect(await band.find({ key: 'open-replay' })).toBe(undefined)
 

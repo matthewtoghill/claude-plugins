@@ -52,7 +52,7 @@ function stepsOf(ps: Prompt[], cs: Change[]): Step[] {
 function rangeOf(cs: Change[], s: Step): [number, number] {
   if (s.kind === 'edit') return [s.i, s.i]
   const idx = cs.flatMap((c, i) => (c.prompt === s.i ? [i] : []))
-  return [idx[0], idx[idx.length - 1]]
+  return [idx[0]!, idx[idx.length - 1]!]
 }
 
 function diffsOf(cs: Change[], lo: number, hi: number): FileDiff[] {
@@ -65,8 +65,8 @@ function diffsOf(cs: Change[], lo: number, hi: number): FileDiff[] {
 }
 
 function stepLabel(ps: Prompt[], cs: Change[], s: Step): string {
-  if (s.kind === 'prompt') return `#${s.i + 1} "${short(ps[s.i].text)}"`
-  const c = cs[s.i]
+  if (s.kind === 'prompt') return `#${s.i + 1} "${short(ps[s.i]!.text)}"`
+  const c = cs[s.i]!
   const n = cs.filter((x, i) => x.prompt === c.prompt && i <= s.i).length
   return `#${c.prompt + 1}.${n} ${c.tool} ${base(c.file)}`
 }
@@ -74,10 +74,10 @@ function stepLabel(ps: Prompt[], cs: Change[], s: Step): string {
 async function step($: EngineInterface, by: number) {
   const steps = stepsOf(await read($, prompts), await read($, changes))
   if (!steps.length) return
-  const cur = (await read($, sel)) ?? steps[steps.length - 1]
+  const cur = (await read($, sel)) ?? steps[steps.length - 1]!
   const k = steps.findIndex(x => x.kind === cur.kind && x.i === cur.i)
   const to = Math.min(steps.length - 1, Math.max(0, k + by))
-  await update($, sel, () => steps[to])
+  await update($, sel, () => steps[to]!)
   if (by > 0 && to === steps.length - 1) await stop($)
 }
 
@@ -105,7 +105,7 @@ async function restore($: EngineInterface, hi: number, label: string) {
   const done: [string, string | null, string][] = []
   for (const file of files) {
     const upTo = cs.slice(0, hi + 1).filter(c => c.file === file)
-    const target = upTo.length ? upTo[upTo.length - 1].after : cs.find(c => c.file === file)!.before
+    const target = upTo.length ? upTo[upTo.length - 1]!.after : cs.find(c => c.file === file)!.before
     const now = await readOrNull($, file)
     if (now === target) continue
     // $.fs has no delete: a file that did not exist at that stage is left for the person.
@@ -228,12 +228,12 @@ export const register: Register = on => {
     if (!steps.length)
       return <Text dimColor>No file changes yet. Edits made with Edit, Write, NotebookEdit or Bash appear here, grouped by prompt.</Text>
 
-    const cur = (await read($, sel)) ?? steps[steps.length - 1]
+    const cur = (await read($, sel)) ?? steps[steps.length - 1]!
     const k = Math.max(0, steps.findIndex(x => x.kind === cur.kind && x.i === cur.i))
     const [lo, hi] = rangeOf(cs, cur)
     const diffs = m === 'stage' ? diffsOf(cs, lo, hi) : diffsOf(cs, 0, hi)
     const label = stepLabel(ps, cs, cur)
-    const openPrompt = cur.kind === 'prompt' ? cur.i : cs[cur.i].prompt
+    const openPrompt = cur.kind === 'prompt' ? cur.i : cs[cur.i]!.prompt
     const add = diffs.reduce((n, d) => n + d.add, 0)
     const del = diffs.reduce((n, d) => n + d.del, 0)
 
@@ -281,7 +281,7 @@ export const register: Register = on => {
 
         <Box flexDirection="column">
           {steps
-            .filter(s => s.kind === 'prompt' || cs[s.i].prompt === openPrompt)
+            .filter(s => s.kind === 'prompt' || cs[s.i]!.prompt === openPrompt)
             .map(s => {
               const isSel = s.kind === cur.kind && s.i === cur.i
               const files = s.kind === 'prompt' ? new Set(cs.filter(c => c.prompt === s.i).map(c => c.file)).size : 0
